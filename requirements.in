@@ -1,0 +1,20 @@
+# Web framework
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+
+# LLM clients
+anthropic==0.40.0
+openai==1.55.3
+google-genai==1.12.1
+httpx==0.28.1
+
+# Agent orchestration
+langgraph==0.2.45
+
+# Configuration
+pydantic==2.9.2
+pydantic-settings==2.5.2
+python-dotenv==1.0.1
+
+# Retries with jittered backoff
+tenacity>=9,<10

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Blocks secrets, private files and clutter before they enter a commit.
+exec "$(git rev-parse --show-toplevel)/scripts/check-hygiene.sh" --staged

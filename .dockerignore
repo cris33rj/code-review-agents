@@ -1,0 +1,9 @@
+# Allowlist: only these reach the backend build context
+*
+!requirements.txt
+!src/
+
+# Even inside src/, never ship these
+**/__pycache__
+**/*.py[cod]
+**/*:Zone.Identifier

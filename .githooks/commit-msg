@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Enforces English Conventional Commits subjects and scans the message for secrets.
+exec "$(git rev-parse --show-toplevel)/scripts/check-hygiene.sh" --message "$1"

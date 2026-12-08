@@ -1,0 +1,31 @@
+name: hygiene
+
+# Server-side copy of the local git hooks: they can be skipped, this cannot.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tracked tree
+        run: scripts/check-hygiene.sh --all
+
+      - name: Pull request commits
+        if: github.event_name == 'pull_request'
+        run: scripts/check-hygiene.sh --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+      - name: Pushed commits
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: scripts/check-hygiene.sh --range "${{ github.event.before }}..${{ github.sha }}"

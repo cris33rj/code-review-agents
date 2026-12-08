@@ -1,0 +1,6 @@
+-r requirements.in
+-c requirements.txt          # dev pins must match the runtime lock exactly
+pytest==8.3.3
+pytest-asyncio==0.24.0
+black==24.8.0
+ruff==0.6.8

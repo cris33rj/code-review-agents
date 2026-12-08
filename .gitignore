@@ -1,0 +1,45 @@
+# --- Secrets and credentials (never commit) ---------------------------------
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*kubeconfig*
+k8s/secrets.yaml
+*secret*.yaml
+!k8s/secrets.yaml.example
+
+# --- Private, local-only material ---------------------------------------------
+# Personal lab notes and runbooks (kept on disk, never published)
+docs/roadmap/
+# Personal Claude Code memory and settings
+CLAUDE.local.md
+.claude/
+
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# --- Tooling caches ---------------------------------------------------------
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Editors and OS debris --------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+*.log
