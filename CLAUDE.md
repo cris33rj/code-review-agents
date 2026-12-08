@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Content here is public. Lab, personal and roadmap details go in `CLAUDE.local.md`, never here.
+
 ## Commands
 
 Dependencies are split and locked with hashes: `requirements.in` → `requirements.txt` (runtime, goes in the image) and `requirements-dev.in` → `requirements-dev.txt` (adds pytest, ruff, black). Install only the `.txt` locks, always with `--require-hashes`.
