@@ -105,7 +105,7 @@ Images are published to GitHub Container Registry, tagged by commit SHA and depl
 
 ## Kubernetes
 
-The project is being taken step by step from a local kubeadm cluster to Amazon EKS, adding one production practice per stage (deployment and networking, hardening, Helm, CI/CD, supply chain security, GitOps, observability, LLMOps, IaC). The manifests in [`k8s/`](k8s/) are being reworked in that process; see [`k8s/README.md`](k8s/README.md).
+The project is being taken step by step from a local kubeadm cluster to Amazon EKS, adding one production practice per stage (deployment and networking, hardening, Helm, CI/CD, supply chain security, GitOps, observability, LLMOps, IaC). The manifests in [`k8s/`](k8s/) deploy both images by digest with probes, graceful shutdown, topology spread and restricted Pod Security settings; see [`k8s/README.md`](k8s/README.md).
 
 ## Development
 
