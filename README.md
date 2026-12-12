@@ -44,6 +44,23 @@ AI-powered code review API: specialized agents, orchestrated with LangGraph, rev
           LLM gateway: Gemini | Claude | OpenAI | Ollama
 ```
 
+- **Sequential mode** (`parallel=false`): security → style → summarizer.
+- **Parallel mode** (`parallel=true`): security and style run concurrently in an `asyncio.TaskGroup` (one failure cancels the other), then the summarizer.
+- **LLM gateway**: picks the client from `LLM_PROVIDER` or from the request's `provider` field, retries retryable errors with jittered backoff and logs one JSON line per attempt (never prompts, code or keys). There is no default provider: when none is configured the app starts and `/ready` returns 503 instead of calling a provider by mistake.
+
+### Timeout budget
+
+The timeouts are chained so that each layer gives up before the one outside it, and the client always gets a controlled error instead of a dropped connection:
+
+```
+Requests:  one attempt (45 s) < one call with retries (≈138 s)
+           < whole review (300 s) < nginx proxy_read_timeout (360 s)
+Shutdown:  whole review (300 s) ≤ uvicorn graceful shutdown (310 s)
+           < preStop (5 s) + 310 s < terminationGracePeriodSeconds (320 s)
+```
+
+A rolling update therefore lets in-flight reviews finish before a pod stops.
+
 ## Quick start
 
 Prerequisites: Docker with Compose, and an API key for one provider (for example a free Google AI Studio key for Gemini).
@@ -80,7 +97,13 @@ curl -X POST http://localhost:8000/review \
 | `/review` | POST | Review a code snippet |
 | `/providers` | GET | List the providers and whether each is configured |
 
-Errors are provider-neutral: timeouts return 504, unavailable or rate-limited providers 503, provider auth or request errors 502.
+Errors are provider-neutral: every SDK exception is translated into a domain error, and clients only see a safe message.
+
+| Error | HTTP | When |
+|-------|------|------|
+| `LLMTimeout` | 504 | An attempt or the whole review ran out of time |
+| `LLMUnavailable`, `LLMRateLimited`, `LLMNotConfigured` | 503 | Provider down, rate limit hit, or provider not configured |
+| `LLMAuthError`, `LLMBadRequest` | 502 | Invalid key, or the provider rejected the request |
 
 ## Configuration
 
@@ -106,6 +129,24 @@ Images are published to GitHub Container Registry, tagged by commit SHA and depl
 ## Kubernetes
 
 The project is being taken step by step from a local kubeadm cluster to Amazon EKS, adding one production practice per stage (deployment and networking, hardening, Helm, CI/CD, supply chain security, GitOps, observability, LLMOps, IaC). The manifests in [`k8s/`](k8s/) deploy both images by digest with probes, graceful shutdown, topology spread and restricted Pod Security settings; see [`k8s/README.md`](k8s/README.md).
+
+## Repository layout
+
+```
+├── src/
+│   ├── api/main.py            FastAPI endpoints and the review deadline
+│   ├── agents/                LangGraph orchestrator and the three agents
+│   ├── llm/gateway.py         clients for the four providers, retries
+│   ├── llm/errors.py          SDK exceptions → domain errors
+│   └── config.py              settings via pydantic-settings
+├── frontend/                  single-file SPA (CodeMirror 6) + nginx-unprivileged
+├── k8s/                       Kustomize manifests (images by digest)
+├── tests/                     pytest suite (no real LLM calls)
+├── scripts/check-hygiene.sh   repository hygiene rules
+├── .githooks/                 pre-commit, commit-msg and pre-push hooks
+├── Dockerfile, docker-compose.yaml
+└── requirements*.in / *.txt   dependencies locked with hashes
+```
 
 ## Development
 
