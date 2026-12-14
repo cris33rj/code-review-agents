@@ -2,24 +2,14 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: code-review-config
-  namespace: code-review
 data:
-  # LLM Provider
-  #
-  LLM_PROVIDER: "ollama"
-  
-  # Ollama Configuration
-  # host.docker.internal works in k3d to reach the Windows host
-  OLLAMA_BASE_URL: "http://host.docker.internal:11434"
-  OLLAMA_MODEL: "qwen2.5-coder:7b"
-  
-  # Claude Configuration (model only, key in secret)
-  CLAUDE_MODEL: "claude-sonnet-4-20250514"
-  
-  # OpenAI Configuration (model only, key in secret)
+  # Explicit provider: the code has no default; unset or empty means /ready 503
+  LLM_PROVIDER: "openai"
   OPENAI_MODEL: "gpt-4o-mini"
-  
-  # Application Settings
-  DEBUG: "false"
   MAX_CODE_LENGTH: "10000"
-  REQUEST_TIMEOUT: "120"
+  # Timer budget (CLAUDE.md): attempt 45 s < one call with retries ≈ 138 s < REVIEW_DEADLINE 300 s
+  #   < nginx proxy_read_timeout 360 s; and 300 s ≤ uvicorn graceful 310 s < grace period 320 s
+  REQUEST_TIMEOUT: "45"
+  LLM_MAX_RETRIES: "2"
+  REVIEW_DEADLINE: "300"
+  DEBUG: "false"

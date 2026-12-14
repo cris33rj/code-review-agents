@@ -2,19 +2,18 @@ apiVersion: v1
 kind: Service
 metadata:
   name: code-review-frontend
-  namespace: code-review
   labels:
-    app: code-review-frontend
     app.kubernetes.io/name: code-review-frontend
-    app.kubernetes.io/part-of: homelab
+    app.kubernetes.io/component: frontend
 spec:
-  type: ClusterIP
+  type: NodePort                  # reachable on every node at :30080 (no Ingress controller on this cluster)
+  externalTrafficPolicy: Cluster  # default, stated: any node forwards to any frontend pod (client IP is SNATed)
   selector:
-    app: code-review-frontend
     app.kubernetes.io/name: code-review-frontend
-    app.kubernetes.io/part-of: homelab
+    app.kubernetes.io/component: frontend
   ports:
-    - port: 80
-      targetPort: 80
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080             # fixed, so a host port forward to it never has to change
       protocol: TCP
-      name: http

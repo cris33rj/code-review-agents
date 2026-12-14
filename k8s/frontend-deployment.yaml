@@ -2,64 +2,91 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: code-review-frontend
-  namespace: code-review
   labels:
-    app: code-review-frontend
     app.kubernetes.io/name: code-review-frontend
-    app.kubernetes.io/part-of: homelab
+    app.kubernetes.io/component: frontend
 spec:
   replicas: 2
+  revisionHistoryLimit: 5
   selector:
     matchLabels:
-      app: code-review-frontend
       app.kubernetes.io/name: code-review-frontend
-      app.kubernetes.io/part-of: homelab
+      app.kubernetes.io/component: frontend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   template:
     metadata:
       labels:
-        app: code-review-frontend
         app.kubernetes.io/name: code-review-frontend
-        app.kubernetes.io/part-of: homelab
+        app.kubernetes.io/component: frontend
     spec:
+      # nginx (STOPSIGNAL SIGQUIT) waits for proxied /review calls; the backend answers within 300 s
+      terminationGracePeriodSeconds: 330
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: code-review-frontend
+              app.kubernetes.io/component: frontend
       containers:
-        - name: code-review-frontend
-          image: homelab-registry:5000/code-review-frontend:latest
-          imagePullPolicy: Always
+        - name: web
+          image: ghcr.io/cris33rj/code-review-frontend@sha256:c214f4c27e8467047651539a95b6c7a495310724f7f3ae2768ca0e1b06551572
+          env:
+            - name: BACKEND_URL           # same as the image default; stated so the dependency is visible
+              value: http://code-review-agents:80
           ports:
-            - containerPort: 80
-              name: http
-
-          # Resource limits
+            - name: http
+              containerPort: 8080
           resources:
             requests:
-              memory: "64Mi"
-              cpu: "50m"
+              cpu: 50m
+              memory: 64Mi
             limits:
-              memory: "128Mi"
-              cpu: "200m"
-
-          # Probes
+              memory: 128Mi
           livenessProbe:
-            httpGet:
-              path: /
-              port: 80
-            initialDelaySeconds: 5
-            periodSeconds: 30
-            timeoutSeconds: 5
-            failureThreshold: 3
-
-          readinessProbe:
-            httpGet:
-              path: /
-              port: 80
-            initialDelaySeconds: 3
+            httpGet: { path: /healthz, port: http }
             periodSeconds: 10
-            timeoutSeconds: 5
+            timeoutSeconds: 3
             failureThreshold: 3
-
-          # Security context
+          readinessProbe:                 # nginx only: a backend outage must not drain the frontend
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           securityContext:
             allowPrivilegeEscalation: false
-
-      restartPolicy: Always
-      terminationGracePeriodSeconds: 15
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp                   # nginx pid and temp files
+              mountPath: /tmp
+            - name: nginx-conf            # the entrypoint renders default.conf.template here at start
+              mountPath: /etc/nginx/conf.d
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
+        - name: nginx-conf
+          emptyDir:
+            sizeLimit: 1Mi

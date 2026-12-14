@@ -3,26 +3,19 @@ kind: Kustomization
 
 namespace: code-review
 
+# Replaces the deprecated commonLabels. includeSelectors: false keeps every selector
+# exactly as written in the files: selectors are immutable once a Deployment exists.
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: code-review-agents
+    includeSelectors: false
+    includeTemplates: true
+
+# The Secret is NOT here: it is created with kubectl (see README.md) and never committed.
 resources:
   - namespace.yaml
   - configmap.yaml
-  - deployment.yaml
-  - service.yaml
-  - frontend-deployment.yaml
+  - backend-service.yaml
+  - backend-deployment.yaml
   - frontend-service.yaml
-  - ingress.yaml
-
-# Add secrets only if the file exists
-# kubectl apply -k k8s/ will apply all resources
-
-# Common labels
-commonLabels:
-  app.kubernetes.io/name: code-review-agents
-  app.kubernetes.io/part-of: homelab
-
-# Image configuration (can be overridden)
-images:
-  - name: homelab-registry:5000/code-review-agents
-    newTag: latest
-  - name: homelab-registry:5000/code-review-frontend
-    newTag: latest
+  - frontend-deployment.yaml

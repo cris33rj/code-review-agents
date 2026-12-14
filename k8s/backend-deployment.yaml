@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: code-review-agents
+  labels:
+    app.kubernetes.io/name: code-review-agents
+    app.kubernetes.io/component: api
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: code-review-agents
+      app.kubernetes.io/component: api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0        # never fewer Ready pods than replicas during a rollout
+      maxSurge: 1              # the new pod is Ready before an old one starts draining
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: code-review-agents
+        app.kubernetes.io/component: api
+    spec:
+      # preStop 5 s + uvicorn --timeout-graceful-shutdown 310 s + 5 s margin
+      terminationGracePeriodSeconds: 320
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Allowed on the control-plane node (its taint stays) and spread one pod per node
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor   # a cordoned node does not count as an empty domain during a drain
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: code-review-agents
+              app.kubernetes.io/component: api
+      containers:
+        - name: api
+          # Pinned by digest: immutable, so what runs is exactly what was tested, and the
+          # default pull policy (IfNotPresent) never pulls again. A new image means a new digest here.
+          image: ghcr.io/cris33rj/code-review-agents@sha256:74388e135fd30ad63e4538a0752478622b159a39d564056bae9ad0d73e9a7205
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: code-review-config
+            - secretRef:
+                name: code-review-secrets   # required: without it the container is not created (CreateContainerConfigError)
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi                 # no CPU limit: throttling would slow the ~7 s import
+          startupProbe:                     # the langgraph imports take ~7 s: up to 60 s before liveness starts
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:                    # process alive; no config, no network
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:                   # config valid; never calls the LLM, so a provider outage cannot empty the Service
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5                  # native sleep action: no sleep binary needed in the image
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

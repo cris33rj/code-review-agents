@@ -120,7 +120,16 @@ Configuration is loaded via `pydantic-settings` in [src/config.py](src/config.py
 Both packages are **public** (anonymous pull), `amd64` only, tagged by short commit SHA and deployed **by digest** (the digests above predate this repository's public history; the next release rebuilds them from it). Bases are pinned by digest in the Dockerfiles. The frontend nginx config is a template (`frontend/default.conf.template`); `BACKEND_URL` defaults to `http://code-review-agents:80` (the Kubernetes Service) and compose overrides it to port 8000.
 
 ### Kubernetes
-The manifests in `k8s/` are a legacy single-node setup being replaced; see `k8s/README.md`. Secrets are created out of band (`kubectl create secret`), never committed.
+`k8s/` is a working Kustomize deployment; `k8s/README.md` has the full procedure. In short:
+
+- Namespace `code-review`, labelled Pod Security `warn: restricted`; every pod already meets `restricted` (non-root, read-only root FS, no capabilities, `RuntimeDefault` seccomp).
+- Both images **by digest** (see "Container images"); a new image means a new digest in the manifests.
+- 2 backend + 2 frontend replicas, spread across nodes with topology spread constraints (a control-plane toleration lets them use a control-plane node too).
+- Backend: ClusterIP Service `code-review-agents:80` → 8000, probes `/health` (liveness), `/ready` (readiness) and a startup probe. Frontend: NodePort Service on `30080` → 8080, probes `/healthz`.
+- Rollouts never drop capacity: `maxUnavailable: 0`, `maxSurge: 1`, a 5 s preStop and the grace periods from the timer budget above, so an in-flight review finishes during a rollout.
+- Deploy with `kubectl --context "$CTX" apply -k k8s/`, after creating the namespace and the Secret `code-review-secrets` out of band (`kubectl create secret generic … --from-env-file`), as in `k8s/README.md`. Secrets are never committed, and never created with `kubectl apply` (it keeps a copy of the data in an annotation).
+- `envFrom` is read at container start: after changing the ConfigMap or the Secret, run `kubectl --context "$CTX" -n code-review rollout restart deploy/code-review-agents`.
+- No Ingress, HPA or PDB yet. The app has no authentication and every review spends paid LLM credits: never expose the NodePort beyond a trusted network.
 
 ## Repository hygiene (public repository): MANDATORY
 
