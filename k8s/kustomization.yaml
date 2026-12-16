@@ -14,6 +14,7 @@ labels:
 # The Secret is NOT here: it is created with kubectl (see README.md) and never committed.
 resources:
   - namespace.yaml
+  - serviceaccounts.yaml    # before the Deployments: a pod that names a missing ServiceAccount is not created
   - configmap.yaml
   - backend-service.yaml
   - backend-deployment.yaml

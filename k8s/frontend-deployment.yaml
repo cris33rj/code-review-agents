@@ -25,6 +25,8 @@ spec:
     spec:
       # nginx (STOPSIGNAL SIGQUIT) waits for proxied /review calls; the backend answers within 300 s
       terminationGracePeriodSeconds: 330
+      serviceAccountName: code-review-frontend
+      automountServiceAccountToken: false   # also set on the ServiceAccount; the pod-level value wins if they differ
       securityContext:
         runAsNonRoot: true
         runAsUser: 101
