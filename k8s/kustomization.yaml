@@ -11,9 +11,9 @@ labels:
     includeSelectors: false
     includeTemplates: true
 
-# The Secret is NOT here: it is created with kubectl (see README.md) and never committed.
+# The namespace, its Pod Security labels, network policies and RBAC live in platform/ and are
+# applied first, by an administrator. The Secret is created with kubectl (see README.md).
 resources:
-  - namespace.yaml
   - serviceaccounts.yaml    # before the Deployments: a pod that names a missing ServiceAccount is not created
   - configmap.yaml
   - backend-service.yaml

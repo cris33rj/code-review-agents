@@ -1,9 +1,0 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: code-review
-  labels:
-    # The pods already meet "restricted"; for now a violation only warns on apply.
-    # Switch to pod-security.kubernetes.io/enforce once that is verified.
-    pod-security.kubernetes.io/warn: restricted
-    pod-security.kubernetes.io/warn-version: v1.36

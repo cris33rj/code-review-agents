@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: code-review
+  labels:
+    # Pods that do not meet "restricted" are rejected. Pinned to a version, so a cluster
+    # upgrade never tightens or loosens the rules without a reviewed change here.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    # Same level for the warning on apply and the annotation in the API audit log
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.36
