@@ -1,0 +1,65 @@
+# Rules a plain NetworkPolicy cannot express. Requires the Cilium CNI with its DNS proxy.
+# On another CNI, replace them: node-sourced traffic by the CNI's equivalent, provider
+# egress by an egress proxy or gateway.
+#
+# F1: NodePort traffic reaches the frontend as "world", whether kube-proxy picked the pod on
+# the receiving node or the one on the other node (observed with Hubble). "world" never
+# matches a pod, so other pods stay denied. F5: the kubelet's probes come from "host".
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: frontend-from-nodeport
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: code-review-frontend
+      app.kubernetes.io/component: frontend
+  ingress:
+    - fromEntities: [world, host]
+      toPorts:
+        - ports: [{ port: "8080", protocol: TCP }]
+---
+# F5: the kubelet's liveness, readiness and startup probes on the API pods.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: api-from-kubelet
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: code-review-agents
+      app.kubernetes.io/component: api
+  ingress:
+    - fromEntities: [host]
+      toPorts:
+        - ports: [{ port: "8000", protocol: TCP }]
+---
+# F4: the API pods may reach the configured LLM provider and nothing else on the internet.
+# toFQDNs allows the addresses Cilium's DNS proxy saw returned for the name, so DNS must go
+# through the proxy (the dns rule below). Changing LLM_PROVIDER means changing matchName:
+#   openai: api.openai.com   claude: api.anthropic.com   gemini: generativelanguage.googleapis.com
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: api-egress-llm
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: code-review-agents
+      app.kubernetes.io/component: api
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: UDP }
+            - { port: "53", protocol: TCP }
+          rules:
+            dns:
+              - matchPattern: "*"     # every lookup is allowed and visible, incl. the ndots:5 search-domain tries
+    - toFQDNs:
+        - matchName: api.openai.com
+      toPorts:
+        - ports: [{ port: "443", protocol: TCP }]

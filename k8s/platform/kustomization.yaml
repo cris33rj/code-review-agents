@@ -12,3 +12,5 @@ labels:
 
 resources:
   - namespace.yaml
+  - network-policies.yaml
+  - cilium-policies.yaml
