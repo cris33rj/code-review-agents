@@ -60,11 +60,12 @@ Denied on purpose, and tested:
 
 | Denied | Test |
 |---|---|
-| API pods → any other internet host | TCP to an unrelated HTTPS host times out |
-| API pods → another LLM provider | TCP to a different provider's API domain times out |
+| API pods → any other internet host | TCP to an unrelated HTTPS host fails: the IPv4 SYN is dropped by policy (the test may report the IPv6 attempt's error instead of a timeout) |
+| API pods → another LLM provider | TCP to a different provider's API domain fails, as above |
 | API pods → Kubernetes API server | TCP to `kubernetes.default.svc:443` times out; and no token is mounted |
 | frontend pods → internet | TCP to the provider's domain fails |
 | API pods → frontend pods | TCP to a frontend pod on 8080 times out |
+| API pods → other API pods | TCP to another API pod on 8000 times out. A pod reaching **itself** through the API Service is allowed: Cilium never applies policy to a pod's own traffic |
 | Pods in other namespaces → API or frontend pods | TCP from a pod in another namespace times out |
 | A new pod in the namespace without an allow rule → anything but DNS | TCP to the API Service times out |
 
