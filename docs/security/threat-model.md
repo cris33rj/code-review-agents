@@ -76,18 +76,27 @@ Denied on purpose, and tested:
 | T1 | Anyone who reaches the frontend spends LLM credits | Exposed only on a trusted network; input size limit; review deadline | **Open**: authentication planned, enforced on the API itself |
 | T2 | Prompt injection in submitted code changes the review | Structured output, no tools, no secrets in prompts; output escaped | **Partly**: an injection test suite is planned |
 | T3 | Poisoned retrieved documents (planned feature) | Curated corpus, untrusted-evidence delimiting, citation checks | **Planned** with the feature; it stays disabled in the cluster until these pass |
-| T4 | API key leaks | Stored only as a Kubernetes Secret, encrypted at rest; never logged; operators may only update that one Secret (no read, patch, delete or create, since a patch or delete response returns the stored data); `exec` reserved for administrators | **Partly**: anyone who can create workloads in the namespace can still read it through a pod; admission policies and GitOps planned |
-| T5 | A compromised API pod (vulnerable dependency) | Non-root, read-only root filesystem, no capabilities, `RuntimeDefault` seccomp, no service account token, egress only to DNS and the provider domain's addresses | **Partly**: DNS can still carry data out, and other names on the provider's addresses are reachable; a gateway as the only egress point is planned |
-| T6 | Lateral movement from other workloads | Default-deny ingress; only frontend → API allowed | Done |
-| T7 | A privileged or root pod in the namespace | Pod Security `restricted` enforced | Done |
-| T8 | A leaked operator credential | Least-privilege role (update of one Secret only, no `exec`, no policy, RBAC or namespace changes), short certificate lifetime, API audit log | **Partly**: client certificates cannot be revoked, and the role can still create Deployments (see T4); federated login planned |
+| T4 | API key leaks | Stored only as a Kubernetes Secret, encrypted at rest; never logged, not even by the API audit log (Secret requests are recorded without bodies); operators may only update that one Secret (no read, patch, delete or create, since a patch or delete response returns the stored data); `exec` reserved for administrators | **Partly**: encryption, audit and the operator's limits are verified. Anyone who can create workloads in the namespace can still read the key through a pod; admission policies and GitOps planned |
+| T5 | A compromised API pod (vulnerable dependency) | Non-root, read-only root filesystem, no capabilities, `RuntimeDefault` seccomp, no service account token, egress only to DNS and the provider domain's addresses | **Partly**: the pod settings and the egress limit are verified. DNS can still carry data out, and other names on the provider's addresses are reachable; a gateway as the only egress point is planned |
+| T6 | Lateral movement from other workloads | Default-deny ingress and egress; only the flows F1–F5 allowed | Done: every "denied on purpose" row is tested |
+| T7 | A privileged or root pod in the namespace | Pod Security `restricted` enforced | Done: a root pod is rejected, also when an administrator creates it; a Deployment of one gets no pod |
+| T8 | A leaked operator credential | Least-privilege role (update of one Secret only, no `exec`, no direct pod creation, no policy, RBAC or namespace changes), 90-day certificate, API audit log of every denied request; the administrator credential is kept apart for break-glass use | **Partly**: the role is verified with the real credential. Client certificates cannot be revoked, and the role can still create Deployments (see T4); federated login planned |
 | T9 | Denial of wallet (many or slow reviews) | Size limit, per-attempt timeout, bounded retries, review deadline | **Open**: no rate limit or budget yet; per-key budgets planned with the LLM gateway |
 | T10 | Tampered images | Images pinned by digest, built from this repository | **Partly**: signing and signature verification planned |
 
 ## How this is verified
 
 - Admission: a pod without the restricted security context is rejected in the namespace.
-- Network: every "denied on purpose" row above is a command that must time out, run once
-  before the policy exists (it must succeed) and once after.
-- Access: `kubectl auth can-i` checks per role, and the API audit log shows denied requests.
+- Network: every "denied on purpose" row above is a command that must fail (time out, or
+  report the IPv6 attempt's error), run once before the policy exists (it must succeed) and
+  once after. A rule that is too tight or written from assumptions shows up only in the flow
+  log: pods stay Ready while requests hang.
+- Access: `kubectl auth can-i` checks per role, run by impersonation and again with the real
+  operator credential; the API audit log shows every denied request.
+- Audit: no Secret request in the audit log carries a body.
 - Encryption: a Secret read directly from etcd starts with the encryption provider prefix.
+- CIS Kubernetes Benchmark (kube-bench, an approximation: its newest profile targets an older
+  Kubernetes minor version): control plane 42 pass / 8 fail / 10 warn, was 40 / 9 / 11;
+  worker 17 / 2 / 6, unchanged. Each remaining failure is either accepted (etcd data directory
+  owner; audit log retention kept short on purpose) or deferred to node configuration
+  management (profiling flags, service account token expiry extension, kubelet file modes).
