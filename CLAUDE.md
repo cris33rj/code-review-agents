@@ -122,13 +122,17 @@ Both packages are **public** (anonymous pull), `amd64` only, tagged by short com
 ### Kubernetes
 `k8s/` is a working Kustomize deployment; `k8s/README.md` has the full procedure. In short:
 
-- Namespace `code-review`, labelled Pod Security `warn: restricted`; every pod already meets `restricted` (non-root, read-only root FS, no capabilities, `RuntimeDefault` seccomp).
+- `k8s/` holds the app (ServiceAccounts `code-review-agents` / `code-review-frontend` with no token, ConfigMap, Services, Deployments); `k8s/platform/` holds the guardrails (namespace with PSA `enforce: restricted` pinned to `v1.36`, default-deny NetworkPolicies, `cilium-policies.yaml` for NodePort/probe ingress and FQDN egress, RBAC). Platform is applied by an administrator, the app by the `code-review-operators` group.
+- Every pod meets `restricted` (non-root, read-only root FS, no capabilities, `RuntimeDefault` seccomp); a pod that does not is rejected.
 - Both images **by digest** (see "Container images"); a new image means a new digest in the manifests.
 - 2 backend + 2 frontend replicas, spread across nodes with topology spread constraints (a control-plane toleration lets them use a control-plane node too).
 - Backend: ClusterIP Service `code-review-agents:80` → 8000, probes `/health` (liveness), `/ready` (readiness) and a startup probe. Frontend: NodePort Service on `30080` → 8080, probes `/healthz`.
 - Rollouts never drop capacity: `maxUnavailable: 0`, `maxSurge: 1`, a 5 s preStop and the grace periods from the timer budget above, so an in-flight review finishes during a rollout.
-- Deploy with `kubectl --context "$CTX" apply -k k8s/`, after creating the namespace and the Secret `code-review-secrets` out of band (`kubectl create secret generic … --from-env-file`), as in `k8s/README.md`. Secrets are never committed, and never created with `kubectl apply` (it keeps a copy of the data in an annotation).
-- `envFrom` is read at container start: after changing the ConfigMap or the Secret, run `kubectl --context "$CTX" -n code-review rollout restart deploy/code-review-agents`.
+- Deploy order: `kubectl --context "$CTX" apply -k k8s/platform/` (administrator), then the Secret `code-review-secrets` out of band (`kubectl create secret generic … --from-env-file`), then `kubectl --context "$OPS" apply -k k8s/` (operator), as in `k8s/README.md`. Secrets are never committed, and never created with `kubectl apply` (it keeps a copy of the data in an annotation).
+- `envFrom` is read at container start: after changing the ConfigMap or the Secret, run `kubectl --context "$OPS" -n code-review rollout restart deploy/code-review-agents`. After a network policy change, restart the affected Deployments too: a policy that is too tight often shows only when a pod starts.
+- Changing `LLM_PROVIDER` also requires changing `matchName` in `k8s/platform/cilium-policies.yaml`.
+- Operators can only `update` the Secret `code-review-secrets` (no get, patch, delete or create: patch and delete responses return the data) and have no `exec`; an administrator creates the Secret. This is not a boundary while operators can create Deployments.
+- Allowed flows and threats: `docs/security/threat-model.md`. Keep it in step with any new flow or input. Every new network flow needs a policy, a negative test, and a row in the threat model's flow table.
 - No Ingress, HPA or PDB yet. The app has no authentication and every review spends paid LLM credits: never expose the NodePort beyond a trusted network.
 
 ## Repository hygiene (public repository): MANDATORY
