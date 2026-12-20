@@ -25,6 +25,8 @@ spec:
     spec:
       # preStop 5 s + uvicorn --timeout-graceful-shutdown 310 s + 5 s margin
       terminationGracePeriodSeconds: 320
+      serviceAccountName: code-review-agents
+      automountServiceAccountToken: false   # also set on the ServiceAccount; the pod-level value wins if they differ
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

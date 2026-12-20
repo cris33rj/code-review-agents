@@ -128,7 +128,7 @@ Images are published to GitHub Container Registry, tagged by commit SHA and depl
 
 ## Kubernetes
 
-The project is being taken step by step from a local kubeadm cluster to Amazon EKS, adding one production practice per stage (deployment and networking, hardening, Helm, CI/CD, supply chain security, GitOps, observability, LLMOps, IaC). The manifests in [`k8s/`](k8s/) deploy both images by digest with probes, graceful shutdown, topology spread and restricted Pod Security settings; see [`k8s/README.md`](k8s/README.md).
+The project is being taken step by step from a local kubeadm cluster to Amazon EKS, adding one production practice per stage (deployment and networking, hardening, Helm, CI/CD, supply chain security, GitOps, observability, LLMOps, IaC). The manifests in [`k8s/`](k8s/) deploy both images by digest with probes, graceful shutdown and topology spread; the namespace enforces Pod Security `restricted`, traffic is default-deny with the API's egress limited to the LLM provider's domain, each workload has its own identity with no API token, and operators work through a least-privilege role. See [`k8s/README.md`](k8s/README.md) and the [threat model](docs/security/threat-model.md).
 
 ## Repository layout
 
@@ -140,7 +140,9 @@ The project is being taken step by step from a local kubeadm cluster to Amazon E
 │   ├── llm/errors.py          SDK exceptions → domain errors
 │   └── config.py              settings via pydantic-settings
 ├── frontend/                  single-file SPA (CodeMirror 6) + nginx-unprivileged
-├── k8s/                       Kustomize manifests (images by digest)
+├── k8s/                       Kustomize manifests for the app (images by digest)
+│   └── platform/              namespace, network policies, RBAC (applied by an administrator)
+├── docs/security/             threat model and allowed data flows
 ├── tests/                     pytest suite (no real LLM calls)
 ├── scripts/check-hygiene.sh   repository hygiene rules
 ├── .githooks/                 pre-commit, commit-msg and pre-push hooks

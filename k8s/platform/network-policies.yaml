@@ -1,0 +1,70 @@
+# Default-deny for every pod in the namespace, both directions. Every allowed flow is listed
+# below or in cilium-policies.yaml, and in docs/security/threat-model.md.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# F3: cluster DNS for every pod. Pods use ndots:5, so a lookup of an external name first
+# tries the cluster search domains: those queries go to the same servers and need no extra rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# F2, client side: the frontend may open connections to the API pods' container port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-to-api
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: code-review-frontend
+      app.kubernetes.io/component: frontend
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: code-review-agents
+              app.kubernetes.io/component: api
+      ports:
+        - { protocol: TCP, port: 8000 }
+---
+# F2, server side: the API pods accept connections only from the frontend pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-from-frontend
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: code-review-agents
+      app.kubernetes.io/component: api
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: code-review-frontend
+              app.kubernetes.io/component: frontend
+      ports:
+        - { protocol: TCP, port: 8000 }

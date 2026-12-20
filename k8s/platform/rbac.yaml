@@ -1,0 +1,90 @@
+# Cluster-scoped objects the built-in "view" role leaves out: enough for "kubectl get nodes",
+# "kubectl top", reading RBAC and Cilium policies. Read-only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: code-review-cluster-reader
+rules:
+  - apiGroups: [""]
+    resources: [nodes, namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes, pods]
+    verbs: [get, list]
+  - apiGroups: [certificates.k8s.io]
+    resources: [certificatesigningrequests]
+    verbs: [get, list, watch]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings, clusterroles, clusterrolebindings]
+    verbs: [get, list, watch]
+  - apiGroups: [cilium.io]
+    resources: [ciliumnetworkpolicies, ciliumclusterwidenetworkpolicies, ciliumendpoints]
+    verbs: [get, list, watch]
+---
+# Viewers and operators: read everything except Secrets, everywhere.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: code-review-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: code-review-viewers }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: code-review-operators }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: code-review-cluster-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: code-review-cluster-reader
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: code-review-viewers }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: code-review-operators }
+---
+# Operators deploy and run the app in this namespace. They cannot read Secrets, exec into
+# pods, create pods directly, or change the namespace, its network policies or RBAC: those
+# are applied by an administrator from k8s/platform/.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: code-review-operator
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, update, patch]
+  - apiGroups: [""]
+    resources: [services, configmaps, serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [create]
+  # Rotation only: update this one Secret. No get/list/watch (reading), no patch or delete
+  # (their responses return the stored object, data included), no create (RBAC cannot limit it
+  # by name; an administrator creates the Secret once). Not a boundary on its own: anyone who
+  # can create a Deployment here can mount the Secret in a pod.
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [code-review-secrets]
+    verbs: [update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: code-review-operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: code-review-operator
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: code-review-operators }
